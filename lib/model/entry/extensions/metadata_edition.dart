@@ -7,6 +7,8 @@ import 'package:aves/model/device.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/model/metadata/date_modifier.dart';
+import 'package:aves/model/nextcloud/nextcloud_config.dart';
+import 'package:aves/model/nextcloud/nextcloud_tag_store.dart';
 import 'package:aves/ref/c2pa.dart';
 import 'package:aves/ref/metadata/exif.dart';
 import 'package:aves/ref/metadata/iptc.dart';
@@ -258,6 +260,13 @@ extension ExtraAvesEntryMetadataEdition on AvesEntry {
   // - IPTC / keywords, if IPTC exists
   // - XMP / dc:subject
   Future<Set<EntryDataType>> editTags(Set<String> tags) async {
+    if (nextcloudConfig.isConnected) {
+      // when connected to Nextcloud, tags are saved in the app database (and synced to the server)
+      // instead of being written to the file, which the Nextcloud app would upload again
+      await nextcloudTagStore.setLocalTags(this, tags);
+      return {EntryDataType.catalog};
+    }
+
     final c2paActions = await _toEntryC2paActions([C2paActions.editedMetadata, AvesC2paActions.tags]);
     final dataTypes = <EntryDataType>{};
     final metadata = <MetadataType, dynamic>{};

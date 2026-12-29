@@ -7,6 +7,7 @@ import 'package:aves/model/entry/extensions/keys.dart';
 import 'package:aves/model/entry/extensions/props.dart';
 import 'package:aves/model/metadata/address.dart';
 import 'package:aves/model/metadata/catalog.dart';
+import 'package:aves/model/nextcloud/nextcloud_tag_store.dart';
 import 'package:aves/model/metadata/trash.dart';
 import 'package:aves/ref/mime_types.dart';
 import 'package:aves/services/common/services.dart';
@@ -375,9 +376,18 @@ class AvesEntry with AvesEntryBase {
 
   Set<String>? _tags;
 
+  // tags embedded in the file (XMP subjects)
+  Set<String> get xmpTags => _catalogMetadata?.xmpSubjects?.split(';').where((tag) => tag.isNotEmpty).toSet() ?? {};
+
+  // tags synced with Nextcloud, when available, take precedence over tags embedded in the file
   Set<String> get tags {
-    _tags ??= _catalogMetadata?.xmpSubjects?.split(';').where((tag) => tag.isNotEmpty).toSet() ?? {};
+    _tags ??= nextcloudTagStore.tagsFor(id) ?? xmpTags;
     return _tags!;
+  }
+
+  void invalidateTags() {
+    _tags = null;
+    metadataChangeNotifier.notify();
   }
 
   String? _bestTitle;

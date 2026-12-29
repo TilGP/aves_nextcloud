@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## <a id="unreleased"></a>[Unreleased]
 
+
+## <a id="v1.15.16"></a>[v1.15.16] - 2026-12-29
+
+### Added
+
+- Nextcloud: sign in with Login Flow v2, two-way tag sync with Recognize/system tags (cloud wins on conflicts), tags kept in the app database instead of the files
+
 ## <a id="v1.15.15"></a>[v1.15.15] - 2026-12-29
 
 ## <a id="v1.15.14"></a>[v1.15.14] - 2026-12-05

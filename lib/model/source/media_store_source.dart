@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aves/model/nextcloud/nextcloud_config.dart';
+import 'package:aves/model/nextcloud/nextcloud_tag_store.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/dynamic_albums.dart';
 import 'package:aves/model/entry/entry.dart';
@@ -60,6 +62,8 @@ class MediaStoreSource extends CollectionSource {
     final stopwatch = Stopwatch()..start();
     state = SourceState.loading;
     await localMediaDb.init();
+    await nextcloudConfig.init();
+    await nextcloudTagStore.init();
     await vaults.init();
     await favourites.init();
     albumGrouping.init();

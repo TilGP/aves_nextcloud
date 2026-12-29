@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:aves/locale/aves_locale.dart';
 import 'package:aves/model/app/support.dart';
 import 'package:aves/model/entry/entry.dart';
+import 'package:aves/model/nextcloud/nextcloud_config.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/trash.dart';
 import 'package:aves/ref/mime_types.dart';
@@ -156,7 +157,7 @@ extension ExtraAvesEntryProps on AvesEntry {
 
   bool get canEditRating => canEdit && isXmpEditionSupported;
 
-  bool get canEditTags => canEdit && isXmpEditionSupported;
+  bool get canEditTags => canEdit && (isXmpEditionSupported || nextcloudConfig.isConnected);
 
   bool get canRotate => canEdit && (isExifEditionSupported || mimeType == MimeTypes.mp4);
 
