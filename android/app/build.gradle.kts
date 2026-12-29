@@ -11,6 +11,10 @@ plugins {
 
 val packageName = "deckers.thibault.aves"
 
+// fork-specific application ID, so that the app installs side by side with upstream Aves
+// (the Kotlin namespace/package is unchanged to ease merging upstream changes)
+val forkApplicationId = "io.github.tilgp.aves"
+
 // Keys
 
 val keystoreProperties = Properties()
@@ -61,7 +65,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = packageName
+        applicationId = forkApplicationId
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
