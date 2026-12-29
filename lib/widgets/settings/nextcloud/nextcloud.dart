@@ -197,6 +197,21 @@ class _NextcloudPanelState extends State<_NextcloudPanel> {
               value: nextcloudConfig.includeHiddenTags,
               onChanged: _busy ? null : nextcloudConfig.setIncludeHiddenTags,
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include people'),
+              subtitle: const Text('Faces grouped by the Recognize app, as read-only "person:<name>" tags'),
+              value: nextcloudConfig.includePeople,
+              onChanged: _busy ? null : nextcloudConfig.setIncludePeople,
+            ),
+            if (nextcloudConfig.includePeople)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Include unnamed people'),
+                subtitle: const Text('People you have not named in the Photos app, as "person:#<number>"'),
+                value: nextcloudConfig.includeUnnamedPeople,
+                onChanged: _busy ? null : nextcloudConfig.setIncludeUnnamedPeople,
+              ),
             const SizedBox(height: 8),
             Row(
               children: [

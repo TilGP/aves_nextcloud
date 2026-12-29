@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## <a id="unreleased"></a>[Unreleased]
 
 
+## <a id="v1.15.17"></a>[v1.15.17] - 2026-12-29
+
+### Added
+
+- Nextcloud: import Recognize face clusters as read-only `person:<name>` tags
+
 ## <a id="v1.15.16"></a>[v1.15.16] - 2026-12-29
 
 ### Added

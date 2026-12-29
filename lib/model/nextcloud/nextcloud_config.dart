@@ -21,6 +21,8 @@ class NextcloudConfig extends ChangeNotifier {
   static const _appPasswordKey = 'nextcloud_app_password';
   static const _remoteRootKey = 'nextcloud_remote_root';
   static const _includeHiddenTagsKey = 'nextcloud_include_hidden_tags';
+  static const _includePeopleKey = 'nextcloud_include_people';
+  static const _includeUnnamedPeopleKey = 'nextcloud_include_unnamed_people';
   static const _lastSyncKey = 'nextcloud_last_sync_millis';
 
   static const defaultRemoteRoot = '/InstantUpload';
@@ -77,6 +79,22 @@ class NextcloudConfig extends ChangeNotifier {
 
   Future<void> setIncludeHiddenTags(bool value) async {
     await (_prefs ??= await SharedPreferences.getInstance()).setBool(_includeHiddenTagsKey, value);
+    notifyListeners();
+  }
+
+  // face clusters from the Recognize app, as read-only `person:<name>` tags
+  bool get includePeople => _prefs?.getBool(_includePeopleKey) ?? true;
+
+  Future<void> setIncludePeople(bool value) async {
+    await (_prefs ??= await SharedPreferences.getInstance()).setBool(_includePeopleKey, value);
+    notifyListeners();
+  }
+
+  // people that are not named yet in the Photos app, as `person:#<cluster id>`
+  bool get includeUnnamedPeople => _prefs?.getBool(_includeUnnamedPeopleKey) ?? false;
+
+  Future<void> setIncludeUnnamedPeople(bool value) async {
+    await (_prefs ??= await SharedPreferences.getInstance()).setBool(_includeUnnamedPeopleKey, value);
     notifyListeners();
   }
 

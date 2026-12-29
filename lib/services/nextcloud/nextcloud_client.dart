@@ -53,11 +53,29 @@ class NextcloudRemoteFile {
   }
 }
 
+// a cluster of faces recognized as the same person (Recognize app)
+class NextcloudPerson {
+  final int clusterId;
+
+  // null until the user names the person in the Photos app
+  final String? name;
+
+  // path segment of the cluster collection (the name when set, else the cluster ID)
+  final String pathSegment;
+
+  const new({
+    required this.clusterId,
+    required this.name,
+    required this.pathSegment,
+  });
+}
+
 // WebDAV access to Nextcloud files and system tags:
 // https://docs.nextcloud.com/server/latest/developer_manual/client_apis/WebDAV/index.html
 class NextcloudClient {
   static const _davNs = 'DAV:';
   static const _ocNs = 'http://owncloud.org/ns';
+  static const _ncNs = 'http://nextcloud.org/ns';
 
   final NextcloudCredentials credentials;
   final http.Client _client;
@@ -65,6 +83,9 @@ class NextcloudClient {
   new(this.credentials, {http.Client? client}) : _client = client ?? http.Client();
 
   void close() => _client.close();
+
+  String? _recognizeApiKey;
+  bool _recognizeApiKeyFetched = false;
 
   Map<String, String> get _headers => {
     'User-Agent': 'Aves',
@@ -170,6 +191,113 @@ class NextcloudClient {
     final response = await _send('DELETE', '/remote.php/dav/systemtags-relations/files/$fileId/$tagId');
     // 404: already unassigned
     if (response.statusCode != 204 && response.statusCode != 404 && response.statusCode != 200) _fail('Unassigning tag', response);
+  }
+
+  // people (Recognize app face clusters)
+  // https://github.com/nextcloud/recognize (`lib/Dav/Faces`)
+  //
+  // Recognize requires an `X-Recognize-Api-Key` header, that the Photos app gets from its page.
+  // We first try without it (it is optional if `require_api_key` is disabled on the server),
+  // and fall back to reading the key from the Photos page.
+
+  Future<http.Response> _sendRecognize(String method, String path, {Map<String, String> headers = const {}, String? body}) async {
+    Future<http.Response> attempt() => _send(
+      method,
+      path,
+      headers: {'X-Recognize-Api-Key': ?_recognizeApiKey, ...headers},
+      body: body,
+    );
+
+    var response = await attempt();
+    if (response.statusCode == 403 && response.body.contains('Recognize-Api-Key') && !_recognizeApiKeyFetched) {
+      _recognizeApiKeyFetched = true;
+      _recognizeApiKey = await _fetchRecognizeApiKey();
+      response = await attempt();
+    }
+    return response;
+  }
+
+  Future<String> _fetchRecognizeApiKey() async {
+    const hint = 'Could not get the Recognize API key from the Photos app. '
+        'As a workaround, an admin can run: occ config:app:set recognize require_api_key --value=false';
+    final response = await _send('GET', '/index.php/apps/photos/');
+    if (response.statusCode != 200) {
+      throw const NextcloudException(hint);
+    }
+    final input = RegExp('<input[^>]*initial-state-photos-recognizeApiKey[^>]*>').firstMatch(response.body)?.group(0);
+    final value = input != null ? RegExp('value="([^"]*)"').firstMatch(input)?.group(1) : null;
+    if (value == null || value.isEmpty) {
+      throw const NextcloudException(hint);
+    }
+    try {
+      // initial state values are base64-encoded JSON
+      return jsonDecode(utf8.decode(base64Decode(value))) as String;
+    } catch (_) {
+      throw const NextcloudException(hint);
+    }
+  }
+
+  String get _facesRoot => '/remote.php/dav/recognize/$_userSegment/faces/';
+
+  Future<List<NextcloudPerson>> listPeople() async {
+    final response = await _sendRecognize(
+      'PROPFIND',
+      _facesRoot,
+      headers: {'Depth': '1', 'Content-Type': 'application/xml'},
+      body:
+          '<?xml version="1.0"?>'
+          '<d:propfind xmlns:d="$_davNs" xmlns:nc="$_ncNs"><d:prop>'
+          '<d:resourcetype/><nc:face-cluster-id/>'
+          '</d:prop></d:propfind>',
+    );
+    if (response.statusCode == 404) return [];
+    if (response.statusCode != 207) _fail('Listing people', response);
+
+    final people = <NextcloudPerson>[];
+    for (final r in _responses(response.body)) {
+      if (!_isCollection(r)) continue;
+      final href = r.findAllElements('href', namespaceUri: _davNs).firstOrNull?.innerText;
+      if (href == null) continue;
+      final segment = href.split('/').where((v) => v.isNotEmpty).lastOrNull;
+      if (segment == null || segment == 'faces') continue; // the collection itself
+      final decoded = Uri.decodeComponent(segment);
+      final id = int.tryParse(_prop(r, 'face-cluster-id', _ncNs) ?? '') ?? int.tryParse(decoded);
+      if (id == null) continue;
+      // clusters are named by their numeric ID until the user sets a title (numeric titles are forbidden)
+      final isNamed = int.tryParse(decoded) == null;
+      people.add(NextcloudPerson(clusterId: id, name: isNamed ? decoded : null, pathSegment: segment));
+    }
+    return people;
+  }
+
+  // files where the person appears, under the given root folder
+  Future<List<NextcloudRemoteFile>> filesOfPerson(NextcloudPerson person, {required String root}) async {
+    final response = await _sendRecognize(
+      'PROPFIND',
+      '$_facesRoot${person.pathSegment}/',
+      headers: {'Depth': '1', 'Content-Type': 'application/xml'},
+      body:
+          '<?xml version="1.0"?>'
+          '<d:propfind xmlns:d="$_davNs" xmlns:oc="$_ocNs" xmlns:nc="$_ncNs"><d:prop>'
+          '<d:resourcetype/><d:getcontentlength/><d:getlastmodified/><oc:fileid/><nc:realpath/>'
+          '</d:prop></d:propfind>',
+    );
+    if (response.statusCode != 207) _fail('Listing photos of a person', response);
+
+    final rootPrefix = root == '/' ? '/' : '$root/';
+    final files = <int, NextcloudRemoteFile>{};
+    for (final r in _responses(response.body)) {
+      if (_isCollection(r)) continue;
+      // e.g. `/<user id>/files/InstantUpload/Camera/IMG_0001.jpg`
+      final realPath = _prop(r, 'realpath', _ncNs);
+      final match = realPath != null ? RegExp('^/[^/]+/files(/.*)\$').firstMatch(realPath) : null;
+      if (match == null) continue;
+      final path = match.group(1)!;
+      if (!path.startsWith(rootPrefix)) continue;
+      final file = _toFile(r, path);
+      if (file != null) files[file.fileId] = file;
+    }
+    return files.values.toList();
   }
 
   // files

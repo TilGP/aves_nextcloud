@@ -78,6 +78,9 @@ class NextcloudMatcher {
 class NextcloudSync {
   static const _tagRequestParallelism = 6;
 
+  // tags derived from Recognize face clusters, which are read-only
+  static const personTagPrefix = 'person:';
+
   static bool _running = false;
 
   static bool get isRunning => _running;
@@ -128,6 +131,34 @@ class NextcloudSync {
           }
         }
         tagsDone += chunk.length;
+      }
+
+      // people (face clusters)
+
+      if (nextcloudConfig.includePeople) {
+        try {
+          onProgress?.call('Reading people');
+          final people = await client.listPeople();
+          final shown = people.where((p) => p.name != null || nextcloudConfig.includeUnnamedPeople).toList();
+          var peopleDone = 0;
+          for (final chunk in shown.slices(_tagRequestParallelism)) {
+            onProgress?.call('Reading people ($peopleDone/${shown.length})');
+            final results = await Future.wait(chunk.map((person) async => MapEntry(person, await client.filesOfPerson(person, root: root))));
+            for (final result in results) {
+              final person = result.key;
+              final label = '$personTagPrefix${person.name ?? '#${person.clusterId}'}';
+              for (final file in result.value) {
+                cloudTagsByFile.putIfAbsent(file.fileId, () => {}).add(label);
+                remoteById.putIfAbsent(file.fileId, () => file);
+              }
+            }
+            peopleDone += chunk.length;
+          }
+        } on NextcloudException catch (e) {
+          if (e.statusCode == 401) rethrow;
+          // people are optional, tags can still be synced
+          report.errors.add('People: ${e.message}');
+        }
       }
 
       // local state
@@ -230,7 +261,7 @@ class NextcloudSync {
           local: row.tags,
           cloud: cloud,
           base: row.base,
-          canPush: (tag) => tagByName[tag]?.userAssignable ?? true,
+          canPush: (tag) => !tag.startsWith(personTagPrefix) && (tagByName[tag]?.userAssignable ?? true),
         );
 
         final failedAdds = <String>{};
